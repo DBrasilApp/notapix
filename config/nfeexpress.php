@@ -82,6 +82,8 @@ return [
         'timeout' => (int) env('NFSE_TIMEOUT', 60),
         // tls12 (TLS 1.2 + HTTP/1.1, necessário para o servidor pedir o certificado) ou padrao
         'modo_tls' => env('NFSE_MODO_TLS', 'tls12'),
+        // Quantos segundos a data/hora de emissão vai para trás, para não ficar à frente do relógio da SEFIN (E0008)
+        'recuo_dhemi' => (int) env('NFSE_RECUO_DHEMI', 120),
         // Por enquanto a NFS-e usa o mesmo crédito da NF-e
         'credito_proprio' => false,
     ],

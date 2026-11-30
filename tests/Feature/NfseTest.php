@@ -300,6 +300,49 @@ class NfseTest extends TestCase
         $this->assertStringContainsString('<tpAmb>1</tpAmb>', $sefin->dpsEnviadas[1]);
     }
 
+    public function test_rejeitada_e_reenviada_depois_de_trocar_a_serie_ganha_dps_nova(): void
+    {
+        $this->empresa->update(['nfse_serie' => '70001']);
+        $this->user->unsetRelation('empresa');
+        $sefin = $this->usarSefinFalsa('rejeitada', 'autorizada');
+        $this->emitir();
+        $nfse = Nfse::firstOrFail();
+        $this->assertSame('70001', (string) (int) $nfse->serie);
+
+        $this->empresa->update(['nfse_serie' => '50', 'nfse_proximo_numero' => 1]);
+        $this->user->unsetRelation('empresa');
+        $this->actingAs($this->user)->put("/empresa/nfse/{$nfse->id}", [
+            'servico_id' => $this->servico->id, 'destinatario_id' => $this->cliente->id, 'competencia' => '2026-11',
+            'valor_servico' => '1.500,00', 'discriminacao' => 'Suporte',
+        ]);
+
+        $nfse->refresh();
+        $this->assertSame(Nfse::AUTORIZADA, $nfse->status);
+        $this->assertSame('50', (string) (int) $nfse->serie);
+        $this->assertSame(1, (int) $nfse->numero_dps);
+    }
+
+    public function test_serie_do_portal_nacional_e_recusada_nos_dados_da_empresa(): void
+    {
+        $this->actingAs($this->user)->put('/empresa/dados', ['nfse_serie' => '70001'])
+            ->assertSessionHasErrors(['nfse_serie' => 'A série da DPS deve ficar entre 1 e 49999 (faixa de sistemas próprios). A série do portal nacional não pode ser usada aqui; use, por exemplo, 50.']);
+    }
+
+    public function test_rejeicao_e0010_explica_a_faixa_da_serie(): void
+    {
+        $r = \App\Services\Nfse\RejeicoesSefin::class;
+        $this->assertStringContainsString('1 a 49999', json_encode((new \ReflectionClassConstant($r, 'TABELA'))->getValue()['E0010'], JSON_UNESCAPED_UNICODE));
+    }
+
+    public function test_data_de_emissao_vai_dois_minutos_para_tras_sem_voltar_um_dia(): void
+    {
+        $m = \App\Services\Nfse\MontadorDps::class;
+        $this->assertSame('2026-11-30T10:38:00-03:00', $m::dhEmi(\Carbon\CarbonImmutable::parse('2026-11-30 10:40:00', 'America/Sao_Paulo')));
+        $this->assertSame('2026-11-30T00:00:00-03:00', $m::dhEmi(\Carbon\CarbonImmutable::parse('2026-11-30 00:01:00', 'America/Sao_Paulo')));
+        // Servidor em UTC: sai no horário de Brasília
+        $this->assertSame('2026-11-30T10:38:00-03:00', $m::dhEmi(\Carbon\CarbonImmutable::parse('2026-11-30 13:40:00', 'UTC')));
+    }
+
     public function test_sem_resposta_fica_aguardando_e_a_consulta_resolve(): void
     {
         $sefin = $this->usarSefinFalsa('incerta');

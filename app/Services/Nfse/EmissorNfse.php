@@ -39,9 +39,12 @@ class EmissorNfse
                 throw new \RuntimeException('Esta NFS-e não pode ser enviada na situação atual.');
             }
 
-            // Nota rejeitada num ambiente e reenviada depois que a empresa trocou de ambiente: DPS nova
-            if ($nfse->numero_dps === null || (int) $nfse->ambiente !== (int) $empresa->ambiente) {
-                $nfse->serie = (string) ((int) $empresa->nfse_serie ?: 50);
+            // Nota rejeitada e reenviada depois que a empresa trocou de ambiente ou de série: DPS nova
+            $serieAtual = (string) ((int) $empresa->nfse_serie ?: 50);
+            if ($nfse->numero_dps === null
+                || (int) $nfse->ambiente !== (int) $empresa->ambiente
+                || (string) (int) $nfse->serie !== $serieAtual) {
+                $nfse->serie = $serieAtual;
                 $nfse->numero_dps = max(1, (int) $empresa->nfse_proximo_numero);
                 $nfse->ambiente = $empresa->ambiente;
                 $nfse->id_dps = MontadorDps::idDps($empresa, $nfse->serie, $nfse->numero_dps);

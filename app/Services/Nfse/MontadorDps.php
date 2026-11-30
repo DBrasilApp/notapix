@@ -212,11 +212,14 @@ class MontadorDps
             .str_pad((string) $numero, 15, '0', STR_PAD_LEFT);
     }
 
-    /** Agora, 5 segundos para trás (o relógio da SEFIN costuma estar um pouco atrás), sem voltar ao dia anterior. */
+    /**
+     * Agora, recuado alguns segundos (padrão 120), sem voltar ao dia anterior.
+     * O relógio da SEFIN pode estar atrás do nosso; se a data ficar à frente dele, vem a rejeição E0008.
+     */
     public static function dhEmi(CarbonImmutable $agora): string
     {
         $agora = $agora->setTimezone('America/Sao_Paulo');
-        $recuado = $agora->subSeconds(5);
+        $recuado = $agora->subSeconds(max(0, (int) config('nfeexpress.nfse.recuo_dhemi', 120)));
 
         return ($recuado->isSameDay($agora) ? $recuado : $agora->startOfDay())->format('Y-m-d\TH:i:sP');
     }

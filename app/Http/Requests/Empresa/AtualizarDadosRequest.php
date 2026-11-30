@@ -96,7 +96,7 @@ class AtualizarDadosRequest extends FormRequest
 
             // NFS-e (opcional)
             'inscricao_municipal' => ['sometimes', 'nullable', 'digits_between:1,15'],
-            'nfse_serie' => ['sometimes', 'required', 'integer', 'min:1', 'max:89999'],
+            'nfse_serie' => ['sometimes', 'required', 'integer', 'min:1', 'max:49999'],
             'nfse_proximo_numero' => ['sometimes', 'integer', 'min:1', 'max:999999999999999'],
             'nfse_regime_apuracao' => ['sometimes', Rule::in([1, 2, 3])],
             'nfse_aliquota_simples' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:40'],
@@ -107,6 +107,8 @@ class AtualizarDadosRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'nfse_serie.max' => 'A série da DPS deve ficar entre 1 e 49999 (faixa de sistemas próprios). A série do portal nacional não pode ser usada aqui; use, por exemplo, 50.',
+            'nfse_serie.min' => 'A série da DPS deve ficar entre 1 e 49999.',
             'crt.in' => 'Por enquanto o sistema atende apenas empresas do Simples Nacional e MEI.',
             'telefone.digits_between' => 'Informe o telefone com DDD (10 ou 11 dígitos).',
             'cep.digits' => 'O CEP deve ter 8 dígitos.',

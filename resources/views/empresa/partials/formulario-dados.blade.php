@@ -236,8 +236,8 @@
                     </div>
                 @endunless
                 <div class="sm:col-span-3">
-                    <x-campo label="Série da DPS" name="nfse_serie" type="number" min="1" max="89999" :value="$empresa->nfse_serie ?: 50"
-                             ajuda="Use uma série só do NotaPix, diferente da que aparece nas notas que você emite no portal. Padrão: 50." />
+                    <x-campo label="Série da DPS" name="nfse_serie" type="number" min="1" max="49999" :value="$empresa->nfse_serie ?: 50"
+                             ajuda="Entre 1 e 49999 (faixa de sistemas próprios). A série do portal nacional (70000 a 79999) não é aceita aqui. Padrão: 50." />
                 </div>
                 <div class="sm:col-span-3">
                     <x-campo label="Última DPS enviada nesta série" name="nfse_ultimo_numero" type="number" min="0" :value="max(0, (int) $empresa->nfse_proximo_numero - 1)"

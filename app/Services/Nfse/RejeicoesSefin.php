@@ -12,6 +12,7 @@ final class RejeicoesSefin
 {
     /** código => [o que aconteceu, o que fazer, destino do botão: dados|certificado|tomador|servico|corrigir|null] */
     private const TABELA = [
+        'E0010' => ['A série da DPS está fora da faixa permitida para sistemas próprios (1 a 49999). A série do portal nacional (70000 a 79999) não pode ser usada pelo NotaPix.', 'Em Dados da empresa → NFS-e, coloque a série 50 (ou outra entre 1 e 49999), Última DPS 0, e use “Corrigir e enviar de novo”.', 'dados'],
         'E0008' => ['A data de emissão ficou à frente do relógio da SEFIN.', 'Envie de novo: a data e a hora são atualizadas a cada envio.', 'corrigir'],
         'E0037' => ['O município da empresa não emite pelo Sistema Nacional (sem convênio).', 'Confirme com a prefeitura se o município já aderiu à NFS-e Nacional. Em homologação, nem todo município está disponível.', null],
         'E0116' => ['A prefeitura exige a inscrição municipal da empresa na nota.', 'Informe a inscrição municipal em Dados da empresa → NFS-e (a mesma que aparece nas notas emitidas no portal).', 'dados'],
