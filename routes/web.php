@@ -114,6 +114,7 @@ Route::middleware(['auth', 'ativo'])->group(function () {
 
         Route::get('/dados', [EmpresaDados::class, 'edit'])->name('dados');
         Route::put('/dados', [EmpresaDados::class, 'update'])->name('dados.update');
+        Route::put('/ambiente', [\App\Http\Controllers\Empresa\AmbienteController::class, 'update'])->name('ambiente.update');
 
         Route::get('/certificado', [EmpresaCertificado::class, 'show'])->name('certificado');
         Route::post('/certificado', [EmpresaCertificado::class, 'store'])->middleware('throttle:10,1')->name('certificado.store');
