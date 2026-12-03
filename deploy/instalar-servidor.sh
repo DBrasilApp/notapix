@@ -149,6 +149,8 @@ definir() {  # definir CHAVE valor
     if grep -q "^${chave}=" .env; then
         sed -i "s|^${chave}=.*|${chave}=${valor}|" .env
     else
+        # Se a última linha não termina com quebra de linha, a nova chave grudaria nela
+        [ -n "$(tail -c1 .env)" ] && echo >> .env
         echo "${chave}=${valor}" >> .env
     fi
 }

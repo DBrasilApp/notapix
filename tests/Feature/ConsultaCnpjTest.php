@@ -98,6 +98,32 @@ class ConsultaCnpjTest extends TestCase
             ->assertJson(['ie' => '082513333', 'razao_social' => 'CLIENTE EXEMPLO LTDA']);
     }
 
+    public function test_se_a_sefaz_recusa_o_certificado_da_empresa_usa_o_da_empresa_de_consulta(): void
+    {
+        $this->enviarCertificado();          // empresa logada (11222333000181), sem credenciamento de NF-e
+        $consulta = Empresa::factory()->create(['cnpj' => '32472045000155', 'uf' => 'ES', 'ambiente' => Empresa::AMBIENTE_HOMOLOGACAO]);
+        $cert = Empresa::where('cnpj', '11222333000181')->first()->certificadoAtivo->replicate();
+        $cert->empresa_id = $consulta->id;
+        $cert->save();
+        config(['nfeexpress.cnpj_consulta' => '32472045000155']);
+
+        $fabrica = $this->usarSefazFalsa();
+        $fabrica->cadastroPorCertificado['11222333000181'] = '<retConsCad xmlns="http://www.portalfiscal.inf.br/nfe" versao="2.00"><infCons>'
+            .'<cStat>257</cStat><xMotivo>Rejeicao: Solicitante nao habilitado para emissao da NF-e</xMotivo></infCons></retConsCad>';
+        $fabrica->cadastroPorCertificado['32472045000155'] = '<retConsCad xmlns="http://www.portalfiscal.inf.br/nfe" versao="2.00"><infCons>'
+            .'<cStat>111</cStat><xMotivo>ok</xMotivo><infCad><IE>82560668</IE><CNPJ>11444777000161</CNPJ>'
+            .'<UF>ES</UF><cSit>1</cSit></infCad></infCons></retConsCad>';
+
+        $this->actingAs($this->user)->getJson('/empresa/cnpj/11444777000161')
+            ->assertOk()->assertJson(['ie' => '082560668', 'ind_ie_dest' => 1]);
+
+        // Tentou primeiro o da empresa, depois o de consulta; sempre em produção, sem gravar o ambiente
+        $empresaLogada = Empresa::where('cnpj', '11222333000181')->first();
+        $this->assertSame(['11222333000181/amb1', '32472045000155/amb1'], $fabrica->certificadosCadastro);
+        $this->assertSame(Empresa::AMBIENTE_HOMOLOGACAO, (int) $consulta->fresh()->ambiente);
+        $this->assertSame((int) $empresaLogada->ambiente, (int) $empresaLogada->fresh()->ambiente);
+    }
+
     public function test_sem_empresa_de_consulta_o_cadastro_vem_sem_ie(): void
     {
         $this->getJson('/cadastro/cnpj/11444777000161')->assertOk()->assertJson(['ie' => null]);

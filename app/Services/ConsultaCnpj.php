@@ -196,10 +196,14 @@ class ConsultaCnpj
     {
         $semResposta = ['ie' => null, 'ind_ie_dest' => null, 'ie_mensagem' => 'Confira a inscrição estadual com o cliente.'];
 
-        if (! $empresa?->temCertificadoValido()) {
-            $empresa = $this->empresaDeConsulta();
-        }
-        if (! $empresa) {
+        // Primeiro o certificado da própria empresa; se a SEFAZ recusar (ex.: 257, empresa sem
+        // credenciamento de NF-e), tenta o certificado da empresa de consulta (NOTAPIX_CNPJ_CONSULTA).
+        $candidatas = collect([
+            $empresa?->temCertificadoValido() ? $empresa : null,
+            $this->empresaDeConsulta(),
+        ])->filter()->unique('id')->values();
+
+        if ($candidatas->isEmpty()) {
             Log::warning('Inscrição estadual não consultada: nenhum certificado disponível. Confira NOTAPIX_CNPJ_CONSULTA no .env (empresa cadastrada e com certificado válido).');
 
             return $semResposta;
@@ -213,16 +217,26 @@ class ConsultaCnpj
             return Cache::get($chave);
         }
 
-        try {
-            $r = CadastroSefaz::interpretar($this->fabrica->para($empresa)->consultarCadastro($uf, $cnpj));
-        } catch (\Throwable $e) {
-            // Falha não fica guardada: na próxima vez tenta de novo
-            Log::warning("Consulta cadastro SEFAZ $uf indisponível: ".$e->getMessage());
+        $r = null;
+        foreach ($candidatas as $consultora) {
+            // A consulta de cadastro só lê: sempre em produção, sem mexer no ambiente gravado da empresa
+            $consultora = (clone $consultora)->forceFill(['ambiente' => Empresa::AMBIENTE_PRODUCAO]);
+            try {
+                $tentativa = CadastroSefaz::interpretar($this->fabrica->para($consultora)->consultarCadastro($uf, $cnpj));
+            } catch (\Throwable $e) {
+                // Falha não fica guardada: na próxima vez tenta de novo
+                Log::warning("Consulta cadastro SEFAZ $uf indisponível (certificado {$consultora->cnpj}): ".$e->getMessage());
 
-            return $semResposta;
+                continue;
+            }
+            if (in_array($tentativa['codigo'], [111, 112, 259], true)) {
+                $r = $tentativa;
+                break;
+            }
+            Log::warning("Consulta cadastro SEFAZ $uf recusada para o certificado {$consultora->cnpj}: {$tentativa['codigo']} - ".($tentativa['motivo'] ?? ''));
         }
 
-        if (! in_array($r['codigo'], [111, 112, 259], true)) {
+        if ($r === null) {
             return $semResposta;
         }
 

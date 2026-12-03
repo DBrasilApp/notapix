@@ -30,6 +30,12 @@ class FabricaClienteSefazFalsa extends FabricaClienteSefaz
     /** Resposta da consulta cadastro (null = "não cadastrado como contribuinte"). */
     public ?string $cadastro = null;
 
+    /** Respostas da consulta cadastro por CNPJ do certificado usado (tem prioridade sobre $cadastro). */
+    public array $cadastroPorCertificado = [];
+
+    /** CNPJs dos certificados usados nas consultas cadastro, na ordem. */
+    public array $certificadosCadastro = [];
+
     public function __construct(public array $respostas)
     {
     }
@@ -51,7 +57,7 @@ class ClienteSefazFalso implements ClienteSefaz
 
     private string $ultimoAssinado = '';
 
-    public function __construct(Empresa $empresa, private FabricaClienteSefazFalsa $fabrica, int $modelo = 55)
+    public function __construct(private Empresa $empresa, private FabricaClienteSefazFalsa $fabrica, int $modelo = 55)
     {
         $this->real = new ClienteSefazNfephp($empresa, $modelo);
     }
@@ -131,8 +137,9 @@ class ClienteSefazFalso implements ClienteSefaz
     public function consultarCadastro(string $uf, string $cnpj = '', string $ie = ''): string
     {
         $this->fabrica->chamadas[] = 'cadastro';
+        $this->fabrica->certificadosCadastro[] = $this->empresa->cnpj.'/amb'.$this->empresa->ambiente;
 
-        return $this->fabrica->cadastro ?? '<retConsCad xmlns="http://www.portalfiscal.inf.br/nfe" versao="2.00"><infCons>'
+        return $this->fabrica->cadastroPorCertificado[$this->empresa->cnpj] ?? $this->fabrica->cadastro ?? '<retConsCad xmlns="http://www.portalfiscal.inf.br/nfe" versao="2.00"><infCons>'
             .'<cStat>259</cStat><xMotivo>Rejeicao: CNPJ da consulta nao cadastrado como contribuinte na UF</xMotivo></infCons></retConsCad>';
     }
 
