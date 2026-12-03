@@ -181,7 +181,7 @@ class NfseTest extends TestCase
         $this->assertStringContainsString('(NFS-e) nº <strong>147</strong>', (new \App\Mail\NfseAutorizadaMail($nfse->fresh()))->render());
     }
 
-    public function test_producao_usa_o_leiaute_anterior_ate_30_de_novembro_e_o_novo_depois(): void
+    public function test_producao_usa_o_leiaute_anterior_ate_6_de_dezembro_e_o_novo_depois(): void
     {
         $this->empresa->update(['ambiente' => Empresa::AMBIENTE_PRODUCAO]);
         $this->assertSame(LeiauteDps::ANTERIOR, LeiauteDps::para(Empresa::AMBIENTE_PRODUCAO));
@@ -192,11 +192,45 @@ class NfseTest extends TestCase
         $this->assertStringContainsString('<cTribMun>001</cTribMun><xDescServ>', $sefin->dpsEnviadas[0]);
         $this->assertStringContainsString('<tpAmb>1</tpAmb>', $sefin->dpsEnviadas[0]);
 
-        Carbon::setTestNow(Carbon::parse('2026-12-01 08:00:00', 'America/Sao_Paulo'));
+        Carbon::setTestNow(Carbon::parse('2026-12-06 23:00:00', 'America/Sao_Paulo'));
+        $this->assertSame(LeiauteDps::ANTERIOR, LeiauteDps::para(Empresa::AMBIENTE_PRODUCAO));
+        Carbon::setTestNow(Carbon::parse('2026-12-07 08:00:00', 'America/Sao_Paulo'));
         $this->assertSame(LeiauteDps::NT009, LeiauteDps::para(Empresa::AMBIENTE_PRODUCAO));
         $this->emitir()->assertSessionHasNoErrors();
         $this->assertStringContainsString('<finNFSe>0</finNFSe>', $sefin->dpsEnviadas[1]);
         $this->assertSame(2, Nfse::where('status', Nfse::AUTORIZADA)->count());
+    }
+
+    public function test_se_a_producao_ainda_nao_virou_reenvia_no_leiaute_anterior_e_lembra(): void
+    {
+        $this->empresa->update(['ambiente' => Empresa::AMBIENTE_PRODUCAO]);
+        Carbon::setTestNow(Carbon::parse('2026-12-08 10:00:00', 'America/Sao_Paulo'));
+        $this->assertSame(LeiauteDps::NT009, LeiauteDps::para(Empresa::AMBIENTE_PRODUCAO));
+
+        $sefin = $this->usarSefinFalsa('recusa_leiaute', 'autorizada', 'autorizada');
+        $this->emitir()->assertSessionHasNoErrors();
+
+        $this->assertStringContainsString('<finNFSe>', $sefin->dpsEnviadas[0]);
+        $this->assertStringNotContainsString('<finNFSe>', $sefin->dpsEnviadas[1]);
+        $this->assertSame(Nfse::AUTORIZADA, Nfse::firstOrFail()->status);
+        $this->assertSame(9, $this->saldo());
+
+        // A próxima já vai direto no leiaute que funcionou
+        $this->assertSame(LeiauteDps::ANTERIOR, LeiauteDps::para(Empresa::AMBIENTE_PRODUCAO));
+        $this->emitir()->assertSessionHasNoErrors();
+        $this->assertCount(3, $sefin->dpsEnviadas);
+        $this->assertStringNotContainsString('<finNFSe>', $sefin->dpsEnviadas[2]);
+    }
+
+    public function test_leiaute_forcado_no_env_nao_troca_sozinho(): void
+    {
+        config(['nfeexpress.nfse.leiaute_producao' => LeiauteDps::NT009]);
+        $this->empresa->update(['ambiente' => Empresa::AMBIENTE_PRODUCAO]);
+        $sefin = $this->usarSefinFalsa('recusa_leiaute');
+        $this->emitir();
+
+        $this->assertCount(1, $sefin->dpsEnviadas);
+        $this->assertSame(Nfse::REJEITADA, Nfse::firstOrFail()->status);
     }
 
     public function test_mei_nao_informa_tributos_nem_regime_de_apuracao(): void

@@ -90,10 +90,12 @@ class EmissorNfse
         $nfse->loadMissing('empresa.certificadoAtivo');
         $nfse->increment('tentativas');
 
+        $ambiente = (int) $nfse->ambiente;
+        $leiaute = LeiauteDps::para($ambiente);
+
         try {
-            $dps = $this->montador->montar($nfse)['xml'];
             $cliente = $this->fabrica->para($nfse->empresa);
-            $assinada = $cliente->assinar($dps, 'infDPS');
+            $assinada = $cliente->assinar($this->montador->montar($nfse, null, $leiaute)['xml'], 'infDPS');
         } catch (\Throwable $e) {
             report($e);
 
@@ -105,6 +107,25 @@ class EmissorNfse
         $inicio = microtime(true);
         $resposta = $cliente->emitir($assinada);
         $this->registrarLog($nfse, 'nfse_emissao', $cliente->ultimaRequisicao(), $resposta, $inicio);
+
+        // A SEFIN ainda não virou (ou já virou) o leiaute da NT 009: reenvia uma vez no outro e guarda o que deu certo
+        if (! $resposta->ok() && LeiauteDps::automatico($ambiente) && LeiauteDps::recusaDeLeiaute($resposta->codigo(), $resposta->textoErros())) {
+            try {
+                $outro = LeiauteDps::outro($leiaute);
+                $assinada = $cliente->assinar($this->montador->montar($nfse, null, $outro)['xml'], 'infDPS');
+                $nfse->update(['dps_path' => $this->guardar($nfse, 'dps.xml', $assinada)]);
+
+                $inicio = microtime(true);
+                $resposta = $cliente->emitir($assinada);
+                $this->registrarLog($nfse, 'nfse_emissao', $cliente->ultimaRequisicao(), $resposta, $inicio);
+
+                if (! LeiauteDps::recusaDeLeiaute($resposta->codigo(), $resposta->textoErros()) && $resposta->situacao !== RespostaSefin::INCERTA) {
+                    LeiauteDps::aprender($ambiente, $outro);
+                }
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
 
         if ($resposta->ok()) {
             return $this->autorizar($nfse, $resposta->xml);

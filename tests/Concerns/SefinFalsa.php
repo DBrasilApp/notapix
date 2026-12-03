@@ -83,6 +83,10 @@ class ClienteSefinFalso implements ClienteSefin
         $idDps = $m[1];
 
         return match ($resposta) {
+            // SEFIN de produção que ainda não virou para a NT 009
+            'recusa_leiaute' => RespostaSefin::deJson(400, json_encode(['erros' => [[
+                'Codigo' => 'E1235', 'Descricao' => "Falha no esquema XML do DF-e. — The element 'infDPS' in namespace 'http://www.sped.fazenda.gov.br/nfse' has invalid child element 'finNFSe' in namespace 'http://www.sped.fazenda.gov.br/nfse'. List of possible elements expected: 'cMotivoEmisTI, chNFSeRej, cLocEmi' in namespace 'http://www.sped.fazenda.gov.br/nfse'.", 'Complemento' => null,
+            ]]]), 'nfseXmlGZipB64'),
             'incerta' => new RespostaSefin(RespostaSefin::INCERTA, 0, mensagem: 'Sem resposta da SEFIN Nacional: tempo esgotado'),
             'rejeitada' => RespostaSefin::deJson(400, json_encode(['tipoAmbiente' => 2, 'erros' => [[
                 'Codigo' => 'E0312', 'Descricao' => 'Código de tributação nacional não administrado pelo município', 'Complemento' => null,
@@ -172,7 +176,8 @@ class ClienteSefinFalso implements ClienteSefin
     public static function validarXsd(string $xml, string $arquivo, int $ambiente): void
     {
         // Os eventos não mudaram entre os pacotes: só o de 20/10/2026 está aqui
-        $pasta = LeiauteDps::para($ambiente) === LeiauteDps::NT009 || str_starts_with($arquivo, 'pedRegEvento') ? '20261020' : '20260209';
+        // DPS: o pacote certo pelo conteúdo (finNFSe só existe no leiaute da NT 009)
+        $pasta = str_contains($xml, '<finNFSe>') || str_starts_with($arquivo, 'pedRegEvento') ? '20261020' : '20260209';
         $dom = new \DOMDocument();
         $dom->loadXML($xml);
         libxml_use_internal_errors(true);

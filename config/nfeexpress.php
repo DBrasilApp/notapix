@@ -75,7 +75,7 @@ return [
         // Leiaute da DPS: auto (pela data), nt009 ou anterior. Veja App\Services\Nfse\LeiauteDps
         'leiaute_producao' => env('NFSE_LEIAUTE_PRODUCAO', 'auto'),
         'leiaute_homologacao' => env('NFSE_LEIAUTE_HOMOLOGACAO', 'auto'),
-        'virada_nt009_producao' => env('NFSE_VIRADA_NT009', '2026-12-01'),
+        'virada_nt009_producao' => env('NFSE_VIRADA_NT009', '2026-12-07'), // só um palpite: o emissor se ajusta sozinho se a SEFIN recusar
         // Conferir o certificado do servidor do governo. Se o PHP do Windows reclamar de
         // "unable to get local issuer certificate", aponte NFSE_CA_BUNDLE para um cacert.pem.
         'verificar_ssl' => env('NFSE_CA_BUNDLE', (bool) env('NFSE_VERIFICAR_SSL', true)),

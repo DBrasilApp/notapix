@@ -31,11 +31,11 @@ class MontadorDps
     private DOMDocument $dom;
 
     /** @return array{xml: string, id: string} */
-    public function montar(Nfse $nfse, ?CarbonImmutable $agora = null): array
+    public function montar(Nfse $nfse, ?CarbonImmutable $agora = null, ?string $leiaute = null): array
     {
         $empresa = $nfse->empresa;
         $agora ??= CarbonImmutable::now('America/Sao_Paulo');
-        $leiaute = LeiauteDps::para((int) $nfse->ambiente, $agora);
+        $leiaute ??= LeiauteDps::para((int) $nfse->ambiente, $agora);
         $nt009 = $leiaute === LeiauteDps::NT009;
         $mei = $empresa->ehMei();
         $opSimpNac = $mei ? 2 : 3;
