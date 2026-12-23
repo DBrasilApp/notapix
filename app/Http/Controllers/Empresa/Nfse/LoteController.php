@@ -11,6 +11,7 @@ use App\Services\Nfse\EmissorNfse;
 use App\Services\Nfse\SalvarNfse;
 use App\Services\Nfse\ValidadorNfse;
 use App\Support\NumeroBr;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Cache;
@@ -87,11 +88,18 @@ class LoteController extends Controller
         $contratos = $empresa->nfseContratos()->with(['servico', 'tomador'])->whereIn('id', $marcados->keys())->get()->keyBy('id');
         $notasDoMes = self::notasDoMes($empresa, $dados['competencia']);
         $enviadas = 0;
+        $semCadastro = [];
 
         foreach ($marcados as $id => $item) {
             /** @var NfseContrato|null $contrato */
             $contrato = $contratos->get($id);
             if (! $contrato || ! $contrato->servico || $contrato->servico->trashed()) {
+                continue;
+            }
+            // Pessoa excluída depois de virar cliente mensal: pula e avisa, sem interromper o resto do lote
+            if (! $contrato->tomador || $contrato->tomador->trashed()) {
+                $semCadastro[] = $contrato->tomador?->razao_social ?? "cliente mensal nº {$contrato->id}";
+
                 continue;
             }
 
@@ -106,7 +114,8 @@ class LoteController extends Controller
             $valor = (float) (NumeroBr::paraBanco($item['valor'] ?? null) ?? $contrato->valor);
             $retencoes = collect($contrato->retencoes ?? [])->map(fn ($pct) => round($valor * (float) $pct / 100, 2))->all();
 
-            $nfse = $salvar->salvar($empresa, $request->user(), [
+            try {
+                $nfse = $salvar->salvar($empresa, $request->user(), [
                 'servico_id' => $contrato->servico_id,
                 'destinatario_id' => $contrato->destinatario_id,
                 'competencia' => $dados['competencia'],
@@ -114,8 +123,13 @@ class LoteController extends Controller
                 'valor_servico' => $valor,
                 'iss_retido' => $contrato->iss_retido,
                 'contrato_id' => $contrato->id,
-                'lote' => $lote,
-            ] + $retencoes);
+                    'lote' => $lote,
+                ] + $retencoes);
+            } catch (ModelNotFoundException) {
+                $semCadastro[] = $contrato->tomador->razao_social; // nunca derruba o lote no meio
+
+                continue;
+            }
 
             $problemas = $validador->problemas($nfse->load('empresa'));
             if ($problemas) {
@@ -137,9 +151,15 @@ class LoteController extends Controller
             $enviadas++;
         }
 
+        $aviso = $enviadas ? null : 'Nenhuma nota foi enviada. Veja os motivos abaixo.';
+        if ($semCadastro) {
+            $aviso = trim(($aviso ?? '').' Não enviada (o cadastro da pessoa foi excluído; corrija ou exclua o cliente mensal): '
+                .implode(', ', $semCadastro).'.');
+        }
+
         return redirect()->route('empresa.nfse.index', ['lote' => $lote])
             ->with('sucesso', $enviadas ? "{$enviadas} NFS-e enviada(s) para a SEFIN Nacional." : null)
-            ->with('aviso', $enviadas ? null : 'Nenhuma nota foi enviada. Veja os motivos abaixo.');
+            ->with('aviso', $aviso);
     }
 
     /** Reajuste anual: aplica um percentual sobre o valor dos clientes marcados. */

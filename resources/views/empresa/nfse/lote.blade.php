@@ -61,9 +61,10 @@
                         <tbody class="divide-y divide-slate-100">
                             @foreach ($contratos as $c)
                                 @php($existente = $existentes->get($c->id))
-                                <tr class="{{ $existente ? 'bg-slate-50 text-slate-500' : '' }}">
+                                @php($excluida = ! $c->tomador || $c->tomador->trashed())
+                                <tr class="{{ $existente || $excluida ? 'bg-slate-50 text-slate-500' : '' }}">
                                     <td class="px-4 py-3">
-                                        @if ($existente)
+                                        @if ($existente || $excluida)
                                             <input type="checkbox" disabled class="rounded border-slate-200">
                                         @else
                                             <input type="checkbox" name="itens[{{ $c->id }}][marcado]" value="1" class="rounded border-slate-300" data-marcar data-id="{{ $c->id }}"
@@ -74,10 +75,13 @@
                                         <span class="font-medium">{{ $c->tomador?->razao_social }}</span>
                                         @if ($c->iss_retido)<span class="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-800">ISS retido</span>@endif
                                         <span class="block text-xs text-slate-500">{{ $c->tomador?->documentoFormatado() }}</span>
+                                        @if ($excluida && ! $existente)
+                                            <span class="block text-xs text-red-700">O cadastro desta pessoa foi excluído. Corrija ou exclua este cliente mensal.</span>
+                                        @endif
                                     </td>
                                     <td class="px-4 py-3 text-slate-600">{{ $c->servico?->nome }}</td>
                                     <td class="px-4 py-3 text-right">
-                                        @if ($existente)
+                                        @if ($existente || $excluida)
                                             <span class="tabular-nums">{{ Formata::moeda($c->valor) }}</span>
                                         @else
                                             <input type="text" name="itens[{{ $c->id }}][valor]" value="{{ old("itens.{$c->id}.valor", number_format((float) $c->valor, 2, ',', '.')) }}"
@@ -90,6 +94,8 @@
                                             <a href="{{ route('empresa.nfse.show', $existente->id) }}" class="text-marca-700 hover:underline">
                                                 {{ $existente->status === Nfse::AUTORIZADA ? 'Emitida (nº '.$existente->numero_nfse.')' : 'Enviando...' }}
                                             </a>
+                                        @elseif ($excluida)
+                                            <span class="text-red-700">Não será emitida</span>
                                         @else
                                             <span class="text-slate-500">A emitir</span>
                                         @endif

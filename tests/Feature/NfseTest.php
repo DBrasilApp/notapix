@@ -551,6 +551,31 @@ class NfseTest extends TestCase
         $this->assertSame(1, Nfse::where('status', Nfse::AUTORIZADA)->count());
     }
 
+    public function test_pessoa_excluida_nao_derruba_o_lote_no_meio(): void
+    {
+        $sefin = $this->usarSefinFalsa('autorizada', 'autorizada');
+        $excluida = $this->empresa->destinatarios()->create([
+            'tipo_pessoa' => 'F', 'cpf_cnpj' => '52998224725', 'razao_social' => 'Pessoa Excluida', 'ind_ie_dest' => 9,
+        ]);
+        $primeiro = NfseContrato::create(['empresa_id' => $this->empresa->id, 'destinatario_id' => $excluida->id, 'servico_id' => $this->servico->id, 'valor' => 100]);
+        $segundo = NfseContrato::create(['empresa_id' => $this->empresa->id, 'destinatario_id' => $this->cliente->id, 'servico_id' => $this->servico->id, 'valor' => 100]);
+        $excluida->delete();
+
+        $this->user->unsetRelation('empresa');
+        $tela = $this->actingAs($this->user)->get('/empresa/nfse/lote?competencia=2026-11')->assertOk();
+        $this->assertStringNotContainsString("itens[{$primeiro->id}][marcado]", $tela->getContent());
+        $tela->assertSee('O cadastro desta pessoa foi excluído');
+
+        // Mesmo que chegue marcada (tela aberta antes da exclusão), o resto do lote sai
+        $this->user->unsetRelation('empresa');
+        $this->actingAs($this->user)->post('/empresa/nfse/lote', ['competencia' => '2026-11', 'itens' => [
+            $primeiro->id => ['marcado' => '1'], $segundo->id => ['marcado' => '1'],
+        ]])->assertRedirect()->assertSessionHas('aviso', fn ($a) => str_contains($a, 'Pessoa Excluida'));
+
+        $this->assertSame(1, Nfse::count());
+        $this->assertSame($this->cliente->id, (int) Nfse::firstOrFail()->destinatario_id);
+    }
+
     public function test_reajuste_anual_e_desfazer(): void
     {
         $a = NfseContrato::create(['empresa_id' => $this->empresa->id, 'destinatario_id' => $this->cliente->id, 'servico_id' => $this->servico->id, 'valor' => 1000]);
