@@ -11,7 +11,9 @@ use App\Services\Nfse\EmissorNfse;
 use App\Services\Nfse\SalvarNfse;
 use App\Services\Nfse\ValidadorNfse;
 use App\Support\NumeroBr;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
@@ -30,11 +32,9 @@ class LoteController extends Controller
         $contratos = $empresa->nfseContratos()->where('ativo', true)->with(['tomador', 'servico'])->get()
             ->sortBy(fn ($c) => mb_strtolower((string) $c->tomador?->razao_social))->values();
 
-        // Notas que já existem para estes clientes nesta competência
-        $existentes = $empresa->nfses()->whereIn('contrato_id', $contratos->pluck('id'))
-            ->whereDate('competencia', $competencia.'-01')
-            ->whereIn('status', [Nfse::AUTORIZADA, Nfse::PROCESSANDO])
-            ->get(['id', 'contrato_id', 'status', 'numero_nfse'])->keyBy('contrato_id');
+        // Notas que já existem para estes clientes nesta competência (pelo lote, avulsas ou de outro cadastro do mesmo cliente)
+        $notasDoMes = self::notasDoMes($empresa, $competencia);
+        $existentes = $contratos->mapWithKeys(fn ($c) => [$c->id => self::notaExistente($c, $notasDoMes)])->filter();
 
         return view('empresa.nfse.lote', [
             'empresa' => $empresa,
@@ -61,9 +61,31 @@ class LoteController extends Controller
             return back()->with('erro', 'Marque pelo menos um cliente.');
         }
 
+        // Um lote por vez em cada empresa: um segundo envio (clique duplo, voltar e reenviar, tela de erro)
+        // espera o primeiro terminar e então enxerga as notas que ele criou, em vez de emitir de novo
+        $trava = Cache::lock("nfse-lote-empresa-{$empresa->id}", 900);
+        try {
+            $trava->block((int) config('nfeexpress.nfse.espera_lote_segundos', 60));
+        } catch (LockTimeoutException) {
+            return redirect()->route('empresa.nfse.index')
+                ->with('aviso', 'Já existe uma emissão em lote em andamento para esta empresa. Aguarde alguns minutos e confira a lista antes de enviar de novo.');
+        }
+
+        try {
+            return $this->emitirComTrava($request, $empresa, $marcados, $dados['competencia'], $salvar, $validador, $emissor);
+        } finally {
+            $trava->release();
+        }
+    }
+
+    private function emitirComTrava(Request $request, Empresa $empresa, \Illuminate\Support\Collection $marcados, string $competencia,
+        SalvarNfse $salvar, ValidadorNfse $validador, EmissorNfse $emissor): RedirectResponse
+    {
+        $dados = ['competencia' => $competencia];
         set_time_limit(0); // sem fila (QUEUE_CONNECTION=sync) as notas saem nesta mesma requisição
         $lote = (string) Str::uuid();
-        $contratos = $empresa->nfseContratos()->with('servico')->whereIn('id', $marcados->keys())->get()->keyBy('id');
+        $contratos = $empresa->nfseContratos()->with(['servico', 'tomador'])->whereIn('id', $marcados->keys())->get()->keyBy('id');
+        $notasDoMes = self::notasDoMes($empresa, $dados['competencia']);
         $enviadas = 0;
 
         foreach ($marcados as $id => $item) {
@@ -73,9 +95,7 @@ class LoteController extends Controller
                 continue;
             }
 
-            $jaExiste = $empresa->nfses()->where('contrato_id', $contrato->id)->whereDate('competencia', $dados['competencia'].'-01')
-                ->whereIn('status', [Nfse::AUTORIZADA, Nfse::PROCESSANDO])->exists();
-            if ($jaExiste) {
+            if (self::notaExistente($contrato, $notasDoMes)) {
                 continue; // nunca emite duas vezes o mesmo cliente no mesmo mês
             }
 
@@ -113,6 +133,7 @@ class LoteController extends Controller
             }
 
             TransmitirNfse::dispatch($nfse);
+            $notasDoMes->push($nfse); // o mesmo cliente marcado em dois cadastros não sai em dobro
             $enviadas++;
         }
 
@@ -158,6 +179,24 @@ class LoteController extends Controller
         }
 
         return back()->with('sucesso', $contratos->count() ? "Valores anteriores restaurados em {$contratos->count()} cliente(s)." : 'Não há reajuste para desfazer.');
+    }
+
+    /** NFS-e autorizadas ou em processamento da competência, de qualquer origem. */
+    private static function notasDoMes(Empresa $empresa, string $competencia): \Illuminate\Support\Collection
+    {
+        return $empresa->nfses()->whereDate('competencia', $competencia.'-01')
+            ->whereIn('status', [Nfse::AUTORIZADA, Nfse::PROCESSANDO])
+            ->get(['id', 'contrato_id', 'destinatario_id', 'tomador_dados', 'status', 'numero_nfse']);
+    }
+
+    /** A nota do mês deste cliente: pelo cadastro mensal, pelo cliente ou pelo CPF/CNPJ do tomador. */
+    private static function notaExistente(NfseContrato $contrato, \Illuminate\Support\Collection $notas): ?Nfse
+    {
+        $doc = preg_replace('/\D/', '', (string) $contrato->tomador?->cpf_cnpj);
+
+        return $notas->first(fn (Nfse $n) => (int) $n->contrato_id === (int) $contrato->id
+            || ($contrato->destinatario_id && (int) $n->destinatario_id === (int) $contrato->destinatario_id)
+            || ($doc !== '' && preg_replace('/\D/', '', (string) ($n->tomador_dados['cpf_cnpj'] ?? '')) === $doc));
     }
 
     private function empresa(Request $request): Empresa

@@ -488,6 +488,69 @@ class NfseTest extends TestCase
         $this->actingAs($this->user)->get('/empresa/nfse?lote='.$notaA->lote)->assertOk()->assertSee('Resultado da emissão em lote');
     }
 
+    public function test_lote_nao_repete_cliente_que_ja_tem_nota_avulsa_ou_esta_cadastrado_duas_vezes(): void
+    {
+        $sefin = $this->usarSefinFalsa('autorizada', 'autorizada', 'autorizada', 'autorizada');
+
+        // Nota avulsa (fora do lote) para o cliente, na competência 11/2026
+        $this->emitir()->assertSessionHasNoErrors();
+        $avulsa = Nfse::firstOrFail();
+        $this->assertNull($avulsa->contrato_id);
+
+        // O mesmo CNPJ cadastrado de novo como outra pessoa, e dois clientes mensais para ela
+        $copia = $this->empresa->destinatarios()->create([
+            'tipo_pessoa' => 'J', 'cpf_cnpj' => '11.444.777/0001-61', 'razao_social' => 'Cliente Mensal LTDA (cópia)', 'ind_ie_dest' => 9,
+        ]);
+        $a = NfseContrato::create(['empresa_id' => $this->empresa->id, 'destinatario_id' => $this->cliente->id, 'servico_id' => $this->servico->id, 'valor' => 100]);
+        $b = NfseContrato::create(['empresa_id' => $this->empresa->id, 'destinatario_id' => $copia->id, 'servico_id' => $this->servico->id, 'valor' => 100]);
+        $outro = $this->empresa->destinatarios()->create([
+            'tipo_pessoa' => 'F', 'cpf_cnpj' => '52998224725', 'razao_social' => 'Maria da Silva', 'ind_ie_dest' => 9,
+        ]);
+        $c = NfseContrato::create(['empresa_id' => $this->empresa->id, 'destinatario_id' => $outro->id, 'servico_id' => $this->servico->id, 'valor' => 100]);
+        $d = NfseContrato::create(['empresa_id' => $this->empresa->id, 'destinatario_id' => $outro->id, 'servico_id' => $this->servico->id, 'valor' => 100]);
+
+        // A tela já mostra os dois cadastros do cliente com nota como emitidos (sem caixa para marcar)
+        $this->user->unsetRelation('empresa');
+        $tela = $this->actingAs($this->user)->get('/empresa/nfse/lote?competencia=2026-11')->assertOk();
+        $this->assertStringNotContainsString("itens[{$a->id}][marcado]", $tela->getContent());
+        $this->assertStringNotContainsString("itens[{$b->id}][marcado]", $tela->getContent());
+        $this->assertStringContainsString("itens[{$c->id}][marcado]", $tela->getContent());
+
+        // Mesmo se chegarem marcados: só a Maria recebe nota, e uma só (ela tem dois cadastros mensais)
+        $this->user->unsetRelation('empresa');
+        $this->actingAs($this->user)->post('/empresa/nfse/lote', ['competencia' => '2026-11', 'itens' => [
+            $a->id => ['marcado' => '1'], $b->id => ['marcado' => '1'], $c->id => ['marcado' => '1'], $d->id => ['marcado' => '1'],
+        ]])->assertRedirect();
+
+        $this->assertSame(2, Nfse::count());
+        $this->assertSame(1, Nfse::where('destinatario_id', $outro->id)->count());
+        $this->assertCount(2, $sefin->dpsEnviadas);
+    }
+
+    public function test_segundo_envio_do_lote_enquanto_o_primeiro_roda_nao_emite(): void
+    {
+        $sefin = $this->usarSefinFalsa('autorizada');
+        $a = NfseContrato::create(['empresa_id' => $this->empresa->id, 'destinatario_id' => $this->cliente->id, 'servico_id' => $this->servico->id, 'valor' => 100]);
+        config(['nfeexpress.nfse.espera_lote_segundos' => 1]);
+        Carbon::setTestNow(); // a espera pela trava conta o tempo do relógio: não pode estar parado
+
+        // Outro envio do mesmo lote ainda está rodando
+        $trava = \Illuminate\Support\Facades\Cache::lock("nfse-lote-empresa-{$this->empresa->id}", 900);
+        $this->assertTrue($trava->get());
+
+        $this->user->unsetRelation('empresa');
+        $this->actingAs($this->user)->post('/empresa/nfse/lote', ['competencia' => '2026-11', 'itens' => [$a->id => ['marcado' => '1']]])
+            ->assertRedirect('/empresa/nfse')->assertSessionHas('aviso');
+        $this->assertSame(0, Nfse::count());
+
+        // Terminou: agora o envio passa
+        $trava->release();
+        $this->user->unsetRelation('empresa');
+        $this->actingAs($this->user)->post('/empresa/nfse/lote', ['competencia' => '2026-11', 'itens' => [$a->id => ['marcado' => '1']]])
+            ->assertRedirect();
+        $this->assertSame(1, Nfse::where('status', Nfse::AUTORIZADA)->count());
+    }
+
     public function test_reajuste_anual_e_desfazer(): void
     {
         $a = NfseContrato::create(['empresa_id' => $this->empresa->id, 'destinatario_id' => $this->cliente->id, 'servico_id' => $this->servico->id, 'valor' => 1000]);
