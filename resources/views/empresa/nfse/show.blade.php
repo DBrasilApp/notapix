@@ -27,6 +27,7 @@
         @if ($nfse->status === Nfse::AUTORIZADA)
             <div class="mt-6 rounded-2xl border border-marca-100 bg-marca-50 p-5">
                 <p class="font-medium text-marca-900">NFS-e autorizada{{ $nfse->autorizada_em ? ' em '.$nfse->autorizada_em->timezone('America/Sao_Paulo')->format('d/m/Y \à\s H:i') : '' }}.</p>
+                @if ($nfse->user_id && ($emissor = $nfse->loadMissing('user')->user))<p class="mt-1 text-sm text-marca-800">Emitida por {{ $emissor->name }}.</p>@endif
                 <div class="mt-4 flex flex-wrap gap-3">
                     <a href="{{ route('empresa.nfse.pdf', $nfse->id) }}" target="_blank" class="rounded-lg bg-marca-600 px-4 py-2.5 font-medium text-white hover:bg-marca-700">Ver PDF (DANFSe)</a>
                     <a href="{{ route('empresa.nfse.xml', $nfse->id) }}" class="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-slate-700 hover:bg-slate-100">Baixar XML</a>

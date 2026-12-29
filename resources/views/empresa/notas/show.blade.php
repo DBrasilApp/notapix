@@ -232,6 +232,7 @@
                     <div class="sm:col-span-2"><span class="text-slate-500">Chave de acesso</span><p class="font-mono tabular-nums">{{ $nota->chaveFormatada() }}</p></div>
                     <div><span class="text-slate-500">Protocolo</span><p class="tabular-nums">{{ $nota->protocolo }}</p>
                         @if ($nota->autorizada_em)<p class="text-xs text-slate-500">{{ $nota->autorizada_em->format('d/m/Y H:i') }}</p>@endif
+                        @if ($nota->user_id && ($emissor = $nota->loadMissing('user')->user))<p class="text-xs text-slate-500">Emitida por {{ $emissor->name }}</p>@endif
                     </div>
                 </div>
             </section>

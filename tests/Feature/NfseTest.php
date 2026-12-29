@@ -150,7 +150,7 @@ class NfseTest extends TestCase
         // A próxima DPS continua a numeração
         $this->assertSame(2, (int) $this->empresa->fresh()->nfse_proximo_numero);
 
-        $this->actingAs($this->user)->get("/empresa/nfse/{$nfse->id}")->assertOk()->assertSee('NFS-e nº 147')->assertSee('Emitir outra igual');
+        $this->actingAs($this->user)->get("/empresa/nfse/{$nfse->id}")->assertOk()->assertSee('NFS-e nº 147')->assertSee('Emitir outra igual')->assertSee('Emitida por '.$this->user->name);
         $this->actingAs($this->user)->get("/empresa/nfse/{$nfse->id}/pdf")->assertOk()->assertHeader('Content-Type', 'application/pdf');
         $this->actingAs($this->user)->get("/empresa/nfse/{$nfse->id}/xml")->assertOk();
     }

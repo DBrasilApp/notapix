@@ -116,6 +116,12 @@ Route::middleware(['auth', 'ativo'])->group(function () {
         Route::put('/dados', [EmpresaDados::class, 'update'])->name('dados.update');
         Route::put('/ambiente', [\App\Http\Controllers\Empresa\AmbienteController::class, 'update'])->name('ambiente.update');
 
+        // Usuários da empresa (todos com o mesmo acesso)
+        Route::get('/usuarios', [\App\Http\Controllers\Empresa\UsuarioController::class, 'index'])->name('usuarios.index');
+        Route::post('/usuarios', [\App\Http\Controllers\Empresa\UsuarioController::class, 'store'])->middleware('throttle:20,1')->name('usuarios.store');
+        Route::put('/usuarios/{usuario}/ativo', [\App\Http\Controllers\Empresa\UsuarioController::class, 'ativo'])->whereNumber('usuario')->name('usuarios.ativo');
+        Route::put('/usuarios/{usuario}/senha', [\App\Http\Controllers\Empresa\UsuarioController::class, 'senha'])->whereNumber('usuario')->middleware('throttle:20,1')->name('usuarios.senha');
+
         Route::get('/certificado', [EmpresaCertificado::class, 'show'])->name('certificado');
         Route::post('/certificado', [EmpresaCertificado::class, 'store'])->middleware('throttle:10,1')->name('certificado.store');
         Route::delete('/certificado', [EmpresaCertificado::class, 'destroy'])->name('certificado.destroy');

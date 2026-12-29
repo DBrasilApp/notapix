@@ -75,6 +75,12 @@ class Nfse extends Model
         return $this->belongsTo(Empresa::class);
     }
 
+    /** Quem criou/emitiu a nota. */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
     public function servico(): BelongsTo
     {
         return $this->belongsTo(Servico::class)->withTrashed();

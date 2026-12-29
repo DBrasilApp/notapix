@@ -38,6 +38,7 @@
                         <a href="{{ route('empresa.pessoas.index') }}" class="{{ $link('empresa.pessoas.*') }}">Pessoas</a>
                         <a href="{{ route('empresa.produtos.index') }}" class="{{ $link('empresa.produtos.*') }}">Produtos</a>
                         <a href="{{ route('empresa.dados') }}" class="{{ $link('empresa.dados*') }}">Dados da empresa</a>
+                        <a href="{{ route('empresa.usuarios.index') }}" class="{{ $link('empresa.usuarios.*') }}">Usuários</a>
                         <a href="{{ route('empresa.certificado') }}" class="{{ $link('empresa.certificado*') }}">Certificado</a>
                         @if ($usuario->isEmpresa())
                             <a href="{{ route('empresa.contador') }}" class="{{ $link('empresa.contador*') }}">Contador</a>
@@ -89,6 +90,7 @@
             <a href="{{ route('empresa.pessoas.index') }}" class="whitespace-nowrap text-slate-700">Pessoas</a>
             <a href="{{ route('empresa.produtos.index') }}" class="whitespace-nowrap text-slate-700">Produtos</a>
             <a href="{{ route('empresa.dados') }}" class="whitespace-nowrap text-slate-700">Dados da empresa</a>
+            <a href="{{ route('empresa.usuarios.index') }}" class="whitespace-nowrap text-slate-700">Usuários</a>
             <a href="{{ route('empresa.certificado') }}" class="whitespace-nowrap text-slate-700">Certificado</a>
             @if ($usuario->isEmpresa())<a href="{{ route('empresa.contador') }}" class="whitespace-nowrap text-slate-700">Contador</a>@endif
         </nav>

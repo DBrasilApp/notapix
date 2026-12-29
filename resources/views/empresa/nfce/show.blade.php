@@ -64,6 +64,7 @@
                     <dl class="rounded-xl bg-slate-50 p-3 text-xs text-slate-600">
                         <dt>Chave de acesso</dt><dd class="break-all font-mono">{{ trim(chunk_split((string) $nota->chave, 4, ' ')) }}</dd>
                         <dt class="mt-2">Protocolo</dt><dd>{{ $nota->protocolo }} · {{ $nota->autorizada_em?->format('d/m/Y H:i') }}</dd>
+                        @if ($nota->user_id && ($emissor = $nota->loadMissing('user')->user))<dt class="mt-2">Emitida por</dt><dd>{{ $emissor->name }}</dd>@endif
                     </dl>
                 </div>
             </div>
